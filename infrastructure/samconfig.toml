@@ -8,7 +8,7 @@ region = "ap-south-1"
 confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
 parameter_overrides = "AllowedOrigin=\"http://localhost:5173\""
-image_repositories = []
+image_repository = "994655851575.dkr.ecr.ap-south-1.amazonaws.com/samapp7427b055/transcriptionworkera12cc8e9repo"
 
 [default.global.parameters]
 region = "ap-south-1"

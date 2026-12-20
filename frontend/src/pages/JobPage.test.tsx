@@ -8,6 +8,7 @@ const getJobStatus = vi.fn()
 const getRecipe = vi.fn()
 const patchHistory = vi.fn()
 const getHistory = vi.fn()
+const downloadRecipePdf = vi.fn()
 
 vi.mock('../lib/api', async () => {
   const actual =
@@ -22,6 +23,10 @@ vi.mock('../lib/api', async () => {
 vi.mock('../lib/storage/history', () => ({
   getHistory: (...args: unknown[]) => getHistory(...args),
   patchHistory: (...args: unknown[]) => patchHistory(...args),
+}))
+
+vi.mock('../lib/pdf/recipePdf', () => ({
+  downloadRecipePdf: (...args: unknown[]) => downloadRecipePdf(...args),
 }))
 
 function renderPage() {
@@ -45,6 +50,7 @@ describe('JobPage', () => {
     getRecipe.mockReset()
     patchHistory.mockReset()
     getHistory.mockReset()
+    downloadRecipePdf.mockReset()
     getHistory.mockResolvedValue({
       jobId: 'job-1',
       jobAccessToken: 'a'.repeat(64),
@@ -111,6 +117,12 @@ describe('JobPage', () => {
     expect(screen.getByText('Mix.')).toBeInTheDocument()
     await waitFor(() =>
       expect(getRecipe).toHaveBeenCalledWith('job-1', 'a'.repeat(64)),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }))
+    expect(downloadRecipePdf).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Mock Pancakes' }),
+      expect.any(Object),
     )
   })
 

@@ -387,19 +387,12 @@ cd /home/blezecon/Code/winter-hacks26-aws
 .venv/bin/ruff check backend --output-format concise
 sam validate -t infrastructure/template.yaml --lint --region ap-south-1
 git diff --check
-PATH="$PWD/.venv/bin:$PATH" DOCKER_HOST=unix:///run/user/1000/podman/podman.sock \
-  sam build -t infrastructure/template.yaml
+PATH="$PWD/.venv/bin:$PATH" sam build -t infrastructure/template.yaml
 
-sam deploy --stack-name sam-app --region ap-south-1 \
-  --capabilities CAPABILITY_IAM \
-  --parameter-overrides MaxVideoBytes=300000000 \
-    UploadVideoSeconds=600 RecordingSeconds=1200 \
-    MaxVideoSeconds=1200 AllowRecordingTests=true \
-  --image-repositories TranscriptionWorker=994655851575.dkr.ecr.ap-south-1.amazonaws.com/samapp7427b055/transcriptionworkera12cc8e9repo \
-  --image-repositories PrepareMedia=994655851575.dkr.ecr.ap-south-1.amazonaws.com/sam-app-transcription
+sam deploy --config-file "$PWD/infrastructure/samconfig.toml"
 ```
 
-Template defaults now match these overrides. Keep `AllowRecordingTests=true` for the 20-minute recording path. Any guest can declare `source=recording`; backend cannot prove live capture.
+Both image functions are pinned by ECR repository plus immutable `sha256` digest in template parameters. `samconfig.toml` supplies the repository option SAM still requires; it does not choose the deployed image. No Docker build or per-deploy image override is needed. Keep `AllowRecordingTests=true` for the 20-minute recording path. Any guest can declare `source=recording`; backend cannot prove live capture.
 
 ### Live test commands
 

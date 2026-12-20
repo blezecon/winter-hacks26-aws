@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { ApiError, getJobStatus, getRecipe } from '../lib/api'
 import type { JobStage, JobStatus } from '../lib/api'
+import { downloadRecipePdf } from '../lib/pdf/recipePdf'
 import { patchHistory, getHistory } from '../lib/storage/history'
 import type { HistoryRecord } from '../lib/storage/history'
 
@@ -172,23 +173,7 @@ export default function JobPage() {
   function downloadRecipe() {
     const recipe = recipeQuery.data
     if (!recipe) return
-    const payload = {
-      ...recipe,
-      playbackUrl: undefined,
-      ingredients: recipe.ingredients.map((ingredient, i) => ({
-        ...ingredient,
-        ...edits[String(i)],
-      })),
-    }
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${(recipe.title || 'recipe').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadRecipePdf(recipe, edits)
   }
 
   function updateEdit(
@@ -575,7 +560,7 @@ export default function JobPage() {
                   onClick={downloadRecipe}
                   className="flex-1"
                 >
-                  Download recipe
+                  Download PDF
                 </Button>
                 <Button
                   variant="outline"

@@ -81,10 +81,22 @@ Parameters:
     Type: String
     Default: small
     AllowedValues: [tiny, base, small, medium]
-  TranscriptionImageRepo:
+  TranscriptionWorkerImageRepo:
     Type: String
-    Default: sam-app-transcription
+    Default: samapp7427b055/transcriptionworkera12cc8e9repo
     AllowedPattern: '[a-z0-9][a-z0-9._/-]{1,254}'
+  TranscriptionWorkerImageDigest:
+    Type: String
+    Default: sha256:fc88c6e7a5e6603659d83bcb4fdb255ef1eef551cb49251c8728855b3f7eeff8
+    AllowedPattern: 'sha256:[a-f0-9]{64}'
+  PrepareImageRepo:
+    Type: String
+    Default: samapp7427b055/preparemediaa9dadd26repo
+    AllowedPattern: '[a-z0-9][a-z0-9._/-]{1,254}'
+  PrepareImageDigest:
+    Type: String
+    Default: sha256:fc88c6e7a5e6603659d83bcb4fdb255ef1eef551cb49251c8728855b3f7eeff8
+    AllowedPattern: 'sha256:[a-f0-9]{64}'
   # Independent reference breaks the bucket -> Lambda -> role -> bucket cycle.
   ExistingBucketName:
     Type: String
@@ -369,7 +381,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       PackageType: Image
-      ImageUri: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${TranscriptionImageRepo}:latest'
+      ImageUri: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${TranscriptionWorkerImageRepo}@${TranscriptionWorkerImageDigest}'
       Architectures: [x86_64]
       MemorySize: 3008
       Timeout: 900
@@ -389,24 +401,14 @@ Resources:
           COMPUTE_TYPE: int8
           CPU_THREADS: '2'
           BEAM_SIZE: '5'
-    Metadata:
-      DockerContext: ../backend
-      Dockerfile: transcription/Dockerfile
-      DockerTag: transcription-latest
-      BuildArgs:
-        MODEL_SIZE: !Ref ModelSize
 
   PrepareMedia:
     Type: AWS::Serverless::Function
     Metadata:
-      DockerContext: ../backend
-      Dockerfile: transcription/Dockerfile
-      DockerTag: preparation
-      BuildArgs:
-        MODEL_SIZE: !Ref ModelSize
       com.aws.cloudformation.Context: {why: Stream media through PyAV, must: [Never load Whisper in preparation]}
     Properties:
       PackageType: Image
+      ImageUri: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${PrepareImageRepo}@${PrepareImageDigest}'
       ImageConfig:
         Command: [handler.prepare]
       Architectures: [x86_64]
