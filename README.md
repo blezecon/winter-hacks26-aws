@@ -109,7 +109,7 @@ flowchart TD
     class MOCK,VW,LL,IW new
 ```
 
-Solid nodes are in the deployed stack. Dashed orange nodes run outside the stack: the mock Lambda is disabled, and the VPS worker performs real inference. Bedrock ARM access was denied in this account; `EnableAiRecipe=false` stays unchanged.
+Solid nodes are in the deployed stack. Dashed orange nodes run outside the stack: the mock Lambda is disabled, and the VPS worker performs real inference.
 
 Guest flow: browser generates UUID v4 and sends `POST /upload` with upload metadata. API validates request, reads source IP from API Gateway request context, hashes IP with a Secrets Manager key, reserves quota atomically in DynamoDB (3/IP/day, 3/browser/day, 50/global/day IST, 1 active browser job), writes pending status to S3, and returns a per-job bearer token plus presigned S3 PUT URL. Browser uploads directly to S3 with signed `Content-Type`, `Content-Length`, and `If-None-Match: *`. S3 `ObjectCreated:Put` triggers Dispatcher. Dispatcher claims the exact object and starts one Standard execution named `job_id`. PrepareMedia streams the video through PyAV, validates media, writes overlapping 16 kHz mono FLAC chunks, then Step Functions fans out bounded Inline Map chunk transcription. MergeTranscript shifts local word times to video time, splits overlap at each midpoint, removes duplicates, and writes one `transcripts/{job_id}.json`. Finalize moves the job to `processing/video_analysis` or releases the lease on failure. The VPS worker polls `status/*.json`, claims the live lease, samples frames with ffmpeg, calls local Qwen2-VL, writes `analysis/*.json` and `recipes/*.json`, then finalizes DynamoDB. A disabled-by-default EventBridge rule can hand the Step Functions `SUCCEEDED` event to a mock recipe Lambda. Frontend polls status/recipe with `Authorization: Bearer <job_token>`.
 
@@ -122,7 +122,7 @@ No separately configured CloudFront distribution, EC2 instance, database, or cus
 | Frontend | React, Vite, TypeScript, Tailwind CSS, Amplify Hosting |
 | Backend | Python, Boto3, Lambda, API Gateway, S3, Faster Whisper |
 | Event processing | S3 notifications, EventBridge (Phase 6) |
-| AI | VPS llama.cpp Qwen2-VL, ffmpeg, Boto3, Pydantic; Bedrock code retained but unavailable |
+| AI | VPS llama.cpp Qwen2-VL, ffmpeg, Boto3, Pydantic |
 | Infrastructure | AWS SAM, IAM, CloudWatch, ECR (container image) |
 
 ## Developer 1 — Frontend & UI/UX
@@ -150,7 +150,7 @@ No separately configured CloudFront distribution, EC2 instance, database, or cus
 **Owner:** [blezecon](https://github.com/blezecon)
 **Directories:** `backend/`, `infrastructure/`
 
-- [x] Select an AWS region with required Lambda and ECR support. Bedrock access remains Developer 3's check.
+- [x] Select an AWS region with required Lambda and ECR support. AI inference runs on the VPS worker.
 - [x] Create AWS SAM infrastructure template.
 - [x] Configure a private S3 bucket, CORS, lifecycle rules, and least-privilege IAM permissions.
 - [x] Implement API Gateway routes and API-handler Lambda.
@@ -162,7 +162,7 @@ No separately configured CloudFront distribution, EC2 instance, database, or cus
 - [x] Configure transcription settings (`small`, multilingual, `hi` default, CPU/int8, VAD, word timestamps) and write Transcribe-compatible transcript JSON to S3.
 - [x] Add a local real-Hindi-MP4 integration test, skipped unless `HINDI_MP4` is set.
 - [x] Configure EventBridge rules for completed and failed transcription jobs. Completed rule stays disabled by default.
-- [x] Deploy-gated AI Lambda (D3 code) + IAM/memory/timeout wired in SAM; deploy/live Bedrock still needs approval/access.
+- [x] VPS worker uses scoped IAM credentials against the deployed bucket and table.
 - [x] Handle failed jobs, duplicate events, retries, and status updates.
 - [x] Configure CloudWatch logs, structured stage metrics, alarms, and restricted demo APIs.
 - [x] Build/push the Lambda container image to ECR and safely replace the ZIP-based transcription Lambda.
@@ -176,18 +176,17 @@ No separately configured CloudFront distribution, EC2 instance, database, or cus
 **Owner:** [NoE114](https://github.com/NoE114)
 **Directories:** `ai/`
 
-- [x] Set up Strands Agents SDK, Boto3, and Pydantic dependencies.
-- [x] Verify access to a Bedrock Nova model supporting video input in the selected region. (denied: `PutUseCaseForModelAccess` failed and all 80 models are `NOT_AUTHORIZED`; VPS worker used instead)
+- [x] Install Boto3 and Pydantic on the VPS.
+- [x] Run local Qwen2-VL with llama.cpp and a scoped IAM user.
 - [x] Implement parsing of Transcribe-compatible transcript JSON word-level timestamps (from Faster Whisper).
 - [x] Implement retrieval of the source video and transcript from S3.
-- [x] Implement video analysis for actions, gestures, utensils, ingredients, and cooking cues. (Bedrock code present but blocked; VPS Qwen2-VL performs live analysis)
+- [x] Implement video analysis for actions, gestures, utensils, ingredients, and cooking cues. (VPS Qwen2-VL)
 - [x] Align visual observations with spoken instructions using timestamps.
 - [x] Resolve expressions such as “thoda sa” using visible evidence where possible.
 - [x] Explicitly label uncertain measurements; do not invent quantities or visual observations.
-- [x] Implement a single Strands Agent with transcript and video-analysis tools.
 - [x] Design prompts for beginner-friendly, ordered recipe generation.
 - [x] Define and validate structured recipe output using Pydantic.
-- [x] Implement recipe-generation Lambda handler and save validated results to S3.
+- [x] Save validated recipes, analysis, and status to S3 through the VPS worker.
 - [x] Update status on success or failure and avoid unnecessary duplicate processing.
 - [x] Run the VPS worker against the live private bucket and table. Real recipe and analysis objects were written for job `9d88ae86-9a90-4a9a-97ab-4c31b7eaad2a`.
 - [ ] Test Hindi/Hinglish commentary and gesture alignment using sample cooking videos. (unit-tested; the live sample was English)
@@ -453,7 +452,7 @@ One slow chunk dominated the multi-chunk run. A 1200 s recording makes 11 chunks
 
 CloudWatch alarms added to the template: `ExecutionFailures`, `ExecutionTimeouts`, `SlowWorkflow` (45 min maximum), `WorkerErrors`, `WorkerThrottles`, `DispatchErrors`, and `DispatchThrottles`. All use one 300 s period, `notBreaching` for missing data, and no SNS action.
 
-Estimated ap-south-1 on-demand cost, from the AWS Price List API on 2026-12-17. Not a bill: excludes free tier, Developer 3 Bedrock calls, data transfer, retries, log volume above the modeled 1 MB/job, and storage beyond 30 days.
+Estimated ap-south-1 on-demand cost, from the AWS Price List API on 2026-12-17. Not a bill: excludes free tier, VPS inference cost, data transfer, retries, log volume above the modeled 1 MB/job, and storage beyond 30 days.
 
 | Declared duration | Estimated per job | 50 jobs/day × 30 days |
 | --- | ---: | ---: |
@@ -467,7 +466,7 @@ Assumptions: 3008 MB x86 Lambda at `$0.0000166667`/GB-s, 0.5 MB excess ephemeral
 
 `TranscriptionSucceededRule` matches `aws.states` `Step Functions Execution Status Change` events with `status=SUCCEEDED` and this workflow ARN. Its state is `DISABLED` while `EnableMockRecipe=false`. Enable it only with explicit deploy approval. A successful event is the handoff boundary; no fake event is emitted from application code.
 
-`backend/recipe/handler.py` is the disabled mock target. It checks `ENABLE_MOCK_RECIPE=true`, event status, job id, execution ARN, `processing/video_analysis`, and live lease. It reads `transcripts/{job_id}.json`, writes an idempotent mock `recipes/{job_id}.json`, moves DynamoDB to `completed/recipe_generation`, writes `status/{job_id}.json`, and deletes the browser lock. No frame extraction, Bedrock call, or inferred ingredient is involved.
+`backend/recipe/handler.py` is the disabled mock target. It checks `ENABLE_MOCK_RECIPE=true`, event status, job id, execution ARN, `processing/video_analysis`, and live lease. It reads `transcripts/{job_id}.json`, writes an idempotent mock `recipes/{job_id}.json`, moves DynamoDB to `completed/recipe_generation`, writes `status/{job_id}.json`, and deletes the browser lock. No frame extraction, model call, or inferred ingredient is involved.
 
 Developer 3 handoff contract:
 
@@ -475,8 +474,8 @@ Developer 3 handoff contract:
 - Inputs: `uploads/{job_id}.mp4|webm` and `transcripts/{job_id}.json` (`results.items[].start_time/end_time`, `alternatives[].content`).
 - Outputs: `analysis/{job_id}.json`, `recipes/{job_id}.json`, and `status/{job_id}.json`.
 - Recipe object must contain `job_id`, `title`, `ingredients[]`, and `steps[]`; return a fresh playback URL from `GET /recipe/{job_id}`.
-- D3 code exists in `ai/`. Bedrock is unavailable in this account. The VPS worker supplies live inference through the same S3 and DynamoDB contract.
-- IAM use: `ai/vps-worker-policy.json` grants `s3:GetObject` on `uploads/*`, `transcripts/*`, `recipes/*`, and `status/*.json`, `s3:PutObject` on `analysis/*`, `recipes/*`, and `status/*.json`, `s3:ListBucket`, conditional `dynamodb:GetItem`/`UpdateItem` on `job#*`, and conditional `dynamodb:DeleteItem` on `lock#*`. No Bedrock actions are used.
+- The VPS worker in `ai/` supplies live inference through the same S3 and DynamoDB contract.
+- IAM use: `ai/vps-worker-policy.json` grants `s3:GetObject` on `uploads/*`, `transcripts/*`, `recipes/*`, and `status/*.json`, `s3:PutObject` on `analysis/*`, `recipes/*`, and `status/*.json`, `s3:ListBucket`, conditional `dynamodb:GetItem`/`UpdateItem` on `job#*`, and conditional `dynamodb:DeleteItem` on `lock#*`. No model API actions are used in AWS.
 
 Local integration coverage: disabled writer makes no write, failed events are ignored, success writes recipe/status and releases lock, repeat events stay safe, transcript timestamps validate, and the ASL shape is asserted. Live end-to-end with real media passed through the VPS worker.
 
@@ -602,4 +601,4 @@ Set `MODEL_DIR` to a directory containing Faster Whisper `small` weights. The co
 
 ## MVP Scope
 
-Use one Strands Agent, small single-purpose Lambda functions, one Step Functions Standard workflow, one private S3 bucket, and asynchronous event-driven processing. Transcription workers run as container-image Lambdas with packaged Faster Whisper model weights (no external transcription API). Avoid additional databases, custom computer vision training, multi-agent orchestration, and user accounts for the controlled demo. Restrict access to the demo and obtain permission from recorded participants; public production deployment requires additional authentication, privacy, and abuse protections.
+Use one VPS worker with local Qwen2-VL, small single-purpose Lambda functions, one Step Functions Standard workflow, one private S3 bucket, and asynchronous event-driven processing. Transcription workers run as container-image Lambdas with packaged Faster Whisper model weights (no external transcription API). Avoid additional databases, custom computer vision training, multi-agent orchestration, and user accounts for the controlled demo. Restrict access to the demo and obtain permission from recorded participants; public production deployment requires additional authentication, privacy, and abuse protections.

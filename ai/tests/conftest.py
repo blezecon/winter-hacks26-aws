@@ -1,7 +1,7 @@
-"""Shared moto fixtures for Developer 3 tests.
+"""Shared moto fixtures for VPS worker tests.
 
 Mirrors backend/tests/conftest.py: mocked S3 + DynamoDB under moto, with the
-JOB_TABLE and VIDEO_BUCKET env vars the handler reads.
+JOB_TABLE and VIDEO_BUCKET env vars the worker reads.
 """
 
 import boto3
@@ -10,14 +10,6 @@ from moto import mock_aws
 
 JOB_ID = "00000000-0000-4000-8000-000000000000"
 ARN = "arn:aws:states:ap-south-1:123456789012:execution:test:" + JOB_ID
-EVENT = {
-    "detail": {
-        "name": JOB_ID,
-        "executionArn": ARN,
-        "status": "SUCCEEDED",
-        "stateMachineArn": "arn:aws:states:ap-south-1:123456789012:stateMachine:test",
-    }
-}
 
 
 @pytest.fixture
@@ -42,4 +34,4 @@ def env(monkeypatch):
             AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}],
             BillingMode="PAY_PER_REQUEST",
         )
-        yield {"s3": s3, "table": table, "job_id": JOB_ID, "arn": ARN, "event": EVENT}
+        yield {"s3": s3, "table": table, "job_id": JOB_ID, "arn": ARN}
